@@ -53,7 +53,7 @@ int initialization() {
 
 	Event buffer[SIZE_BUFFER];
 	Event clean_buffer[SIZE_BUFFER];
-	Info info = { 0, 0, 0, 0, 0, 0, 0 };
+	Info info;
 
 	puts("===========================================");
 	puts("======  ПРОГРАММА АРХИВАЦИИ ЗАПИСЕЙ  ======");
