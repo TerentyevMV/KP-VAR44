@@ -2,7 +2,7 @@
 #include <locale.h>
 #include <string.h>
 
-#define SIZE_BUFFER 5
+#define SIZE_BUFFER 100
 #define MIN_TIME_INTERVAL 30
 #define MIN_FULLNESS 70
 typedef struct {
@@ -17,75 +17,129 @@ typedef struct {
 
 typedef struct {
 
-	int status_exit;
 	int earliest_time;
 	int latest_time;
 	int count_events; // Количество попавших в буфер записей
 	int count_duplicates;
 	int count_archived_events;
 	int count_messages; // Количество попыток сделать запись
+	int count_unique;
 
 } Info;
 
-int initialization();
+void init();
 Event createEvent();
 int isValidEvent(Event event, Info info);
 int bufferIsFull(Info info);
 void updateInfo(Event event, Info *info);
 int reglamentIsCompleted(Info info);
 int deleteDuplicates(Event *buffer, Event *clean, int count_events, Info *info);
-int writeToArchive(Event *clean_buffer, int count_strings, Info *info);
-void choiceAction(Event *event_list);
+int searchEvent(Event *event_list, Event *found_event, int node);
+void sortBuffer(Event *event_list, int size);
+int writeToArchive(Event *sort_buffer, int count_unique, Info *info);
 void reset(Event *buffer, Info *info);
-Event searchEvent(Event *event_list);
-void sortArchive(Event *event_list);
 
 int main() {
 
 	setlocale(LC_ALL, ".UTF-8");
 
-	initialization();
+	init();
 
 	return 0;
 }
 
-int initialization() {
+void init() {
+
+	// ИНИЦИАЛИЗАЦИЯ БУФЕРА И СТРУКТУРЫ СО СЛУЖЕБНОЙ ИНФОРМАЦИЕЙ
 
 	Event buffer[SIZE_BUFFER];
-	Event clean_buffer[SIZE_BUFFER];
-	Info info;
-
+	Info info = { 0, 0, 0, 0, 0, 0, 0 };
+	
+	puts("Вариант 44");
 	puts("===========================================");
 	puts("======  ПРОГРАММА АРХИВАЦИИ ЗАПИСЕЙ  ======");
-	puts("===========================================");
+	puts("===========================================\n");
 
-	while (!info.status_exit) {
+	while (1) {
 
+		// СОЗДАНИЕ ПУСТОГО СОБЫТИЯ
 		Event event = createEvent();
 		info.count_messages++;
 
+		// ПРОВЕРКА НА ВАЛИДНОСТЬ
 		if (!isValidEvent(event, info)) continue;
 
+		// ПРОВЕРКА НА ЗАПОЛНЕННОСТЬ БУФЕРА
 		if (bufferIsFull(info)) {
 
-			puts("Буфер переполнен, начните заполнение сначала");
+			puts("Буфер переполнен, начните заполнение сначала\n");
 
 			reset(buffer, &info);
 			continue;
 		}
 
+		// ЗАПИСЬ СОБЫТИЯ В БУФЕР И ОБНОВЛЕНИЕ СЛУЖЕБНОЙ ИНФОРМАЦИИ
 		buffer[info.count_events] = event;
-		updateInfo(event, &info);
+		updateInfo(event, &info); // <-- МУТИРУЮЩАЯ ФУНКЦИЯ
 
-		puts("Запись успешно попала в буфер!");
+		puts("Запись успешно попала в буфер!\n");
 
+		// ПРОВЕРКА РЕГЛАМЕНТА
 		if (!reglamentIsCompleted(info)) continue;
-		int count_strings = deleteDuplicates(buffer, clean_buffer, info.count_events, &info);
 
-		writeToArchive(clean_buffer, count_strings, &info);
+		// УДАЛЕНИЕ ДУБЛИКАТОВ
+		Event clean_buffer[SIZE_BUFFER];
+
+		info.count_unique = deleteDuplicates(buffer, clean_buffer, info.count_events, &info); // <-- ВОЗВРАЩАЕТ КОЛ-ВО УНИКАЛЬНЫХ СОБЫТИЙ
+
+		// ПОИСК ПЕРВОГО СОБЫТИЯ
+		int node;
+
+		printf("Введите узел, первое событие с которым хотите найти: ");
+		scanf(" %d", &node);
+
+		Event found_event;
+
+		int is_event_found = searchEvent(clean_buffer, &found_event, node); // <-- ВОЗВРАЩАЕТ 1, ЕСЛИ ЭЛЕМЕНТ НАЙДЕН
+
+		if (!is_event_found) puts("События с данным узлом не существует\n");
+
+		printf("Первый элемент с заданным узлом: %02d:%02d %d %d %d\n\n", found_event.h, found_event.m, found_event.node, found_event.calls, found_event.errors);
+
+		// СОРТИРОВКА СОБЫТИЙ
+		puts("Производится сортировка данных буфера...\n");
+
+		sortBuffer(clean_buffer, info.count_unique); // <-- МУТИРУЮЩАЯ ФУНКЦИЯ
+
+		Event *sort_buffer = clean_buffer;
+
+		// ПРОВЕРКА И ЗАПИСЬ В АРХИВ
+		int is_write_success = writeToArchive(sort_buffer, info.count_unique, &info);
+
+		if (!is_write_success) {
+			puts("Выполнение программы остановлено");
+			break;
+		}
+
+		puts("Записи успешно попали в архив!\n");
+		
+		// ВЫВОД СЛУЖЕБНОЙ ИНФОРМАЦИИ
+		printf("Количество записанных в буфер событий: %d\n", info.count_events);
+		printf("Количество отброшенных дубликатов: %d\n", info.count_duplicates);
+		printf("Количество записанных в архив событий: %d\n\n", info.count_archived_events);
+
+		// ПЕРЕХОД К СЛЕДУЮЩЕМУ ЗАПОЛНЕНИЮ БУФЕРА
+		char char_value;
+
+		puts("Завершить заполнение - 0, продолжить заполнение - любая клавиша");
+		scanf(" %c", &char_value);
+
+		if (char_value == '0') break;
+
+		reset(buffer, &info); // <-- МУТИРУЮЩАЯ ФУНКЦИЯ
+
+		puts("Данные сбросились для нового заполнения буфера");
 	};
-
-	return 0;
 }
 
 Event createEvent() {
@@ -135,7 +189,10 @@ int bufferIsFull(Info info) {
 
 void updateInfo(Event event, Info *info) {
 
-	if (info->count_events == 0) info->earliest_time = event.h * 60 + event.m;
+	if (info->count_events == 0) {
+
+		info->earliest_time = event.h * 60 + event.m;
+	};
 
 	info->latest_time = event.h * 60 + event.m;
 
@@ -157,85 +214,101 @@ int reglamentIsCompleted(Info info) {
 int deleteDuplicates(Event *buffer, Event *clean, int count_events, Info *info) {
 
 	int clean_i = 0;
-
 	for (int i = 0; i < count_events; i++) {
 
-		int event_in_hash = 0;
+		int event_in_clean = 0;
 
-		for (int j = 0; j < count_events; j++) {
+		for (int j = 0; j < clean_i; j++) {
 
 			int is_duplicate =
 				buffer[i].node == clean[j].node
 				&& buffer[i].calls == clean[j].calls
 				&& buffer[i].errors == clean[j].errors;
 
-			event_in_hash = event_in_hash || is_duplicate;
+			event_in_clean = event_in_clean || is_duplicate;
 
-			if (event_in_hash) {
+			if (event_in_clean) {
 				info->count_duplicates++;
 				break;
 			}
 		}
 
-		if (event_in_hash) continue;
+		if (event_in_clean) continue;
+
 		clean[clean_i++] = buffer[i];
 	};
 
 	return clean_i;
 }
 
-int writeToArchive(Event *clean_buffer, int count_strings, Info *info) {
+int searchEvent(Event *event_list, Event *found_event, int node) {
+
+	for (int i = 0; i < SIZE_BUFFER; i++) {
+		if (event_list[i].node == node) {
+			*found_event = event_list[i];
+			return 1;
+		}
+	}
+	return 0;
+}
+
+void sortBuffer(Event *event_list, int size) {
+
+	for (int i = 0; i < size; i++) {
+
+		for (int j = 0; j < size - 1 - i; j++) {
+
+			if (event_list[j].node < event_list[j + 1].node) continue;
+
+			if (event_list[j].node > event_list[j + 1].node) {
+
+				Event intermediate = event_list[j + 1];
+				event_list[j + 1] = event_list[j];
+				event_list[j] = intermediate;
+
+				continue;
+			}
+
+			int sum_time_first_event = event_list[j].h * 60 + event_list[j].m;
+			int sum_time_second_event = event_list[j + 1].h * 60 + event_list[j + 1].m;
+
+			if (sum_time_first_event > sum_time_second_event) {
+
+				Event intermediate = event_list[j + 1];
+				event_list[j + 1] = event_list[j];
+				event_list[j] = intermediate;
+			}
+		}
+	}
+}
+
+int writeToArchive(Event *sort_buffer, int count_unique, Info *info) {
 
 	FILE* archive = fopen("archive.txt", "a");
 
 	if (archive == NULL) {
-		perror("Проблемы с архивом");
-		info->status_exit = 1;
 		return 0;
 	}
 
-	for (int i = 0; i < count_strings; i++) {
+	for (int i = 0; i < count_unique; i++) {
 
-		fprintf(archive, "%02d:%02d %d %d %d\n",
-			clean_buffer[i].h,
-			clean_buffer[i].m,
-			clean_buffer[i].node,
-			clean_buffer[i].calls,
-			clean_buffer[i].errors);
+		fprintf(archive, "%02d:%02d %d %d %d\n", sort_buffer[i].h, sort_buffer[i].m, sort_buffer[i].node, sort_buffer[i].calls, sort_buffer[i].errors);
 
 		info->count_archived_events++;
 	}
 	fclose(archive);
-
-
-	puts("Записи успешно попали в архив!");
 
 	return 1;
 }
 
 void reset(Event *buffer, Info *info) {
 
-	memset(buffer, 0, sizeof buffer);
+	memset(buffer, 0, sizeof(Event)*SIZE_BUFFER);
 	info->earliest_time = 0;
 	info->latest_time = 0;
 	info->count_events = 0;
+	info->count_messages = 0;
 	info->count_duplicates = 0;
 	info->count_archived_events = 0;
-	info->count_messages = 0;
-	
-	puts("Данные сбросились для нового заполнения буфера");
+	info->count_unique = 0;
 }
-
-Event searchEvent(Event *event_list) {
-	int node;
-
-	printf("Введите идентификатор узла: ");
-	scanf(" %d", &node);
-
-	for (int i = 0; i < SIZE_BUFFER; i++) {
-		if (event_list[i].node == node) return event_list[i];
-	}
-	// ВЕРНУТЬ ОБРАБОТАННУЮ ОШИБКУ, ЕСЛИ ТАКОЙ ИВЕНТ БУДЕТ НЕ НАЙДЕН
-}
-
-// СДЕЛАТЬ СОРТИРОВКУ
