@@ -411,6 +411,7 @@ void reset(Event *buffer, Info *info) {
 
 C:\Users\User\source\repos\KP\x64\Debug\course-project.exe (процесс 8844) завершил работу с кодом 0 (0x0).
 Нажмите любую клавишу, чтобы закрыть это окно:
+```
 ---
 
 ## 6. Информация о разработчике
