@@ -102,7 +102,7 @@ void init() {
 		// УДАЛЕНИЕ ДУБЛИКАТОВ
 		Event clean_buffer[SIZE_BUFFER];
 
-		info.count_unique = deleteDuplicates(buffer, clean_buffer, info.count_events, &info); // <-- ВОЗВРАЩАЕТ КОЛ-ВО УНИКАЛЬНЫХ СОБЫТИЙ
+		info.count_unique = deleteDuplicates(buffer, clean_buffer, info.count_events, &info); 
 
 		// ПОИСК ПЕРВОГО СОБЫТИЯ
 		int node;
@@ -112,7 +112,7 @@ void init() {
 
 		Event found_event;
 
-		int is_event_found = searchEvent(clean_buffer, &found_event, node); // <-- ВОЗВРАЩАЕТ 1, ЕСЛИ ЭЛЕМЕНТ НАЙДЕН
+		int is_event_found = searchEvent(clean_buffer, &found_event, node);
 
 		if (!is_event_found) puts("События с данным узлом не существует\n");
 
