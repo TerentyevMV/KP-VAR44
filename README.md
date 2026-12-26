@@ -191,7 +191,7 @@ void init() {
 
 int readEvent(FILE* file, Event* event_ptr) { // ВОЗВРАЩАЕТ СТАТУС ЧТЕНИЯ
 
-	int count_fields = fscanf(file, " %d:%d %d %d %d", &event_ptr->h, &event_ptr->m, &event_ptr->node, &event_ptr->calls, &event_ptr->errors);
+	int count_fields = fscanf(file, " %02d:%02d %d %d %d", &event_ptr->h, &event_ptr->m, &event_ptr->node, &event_ptr->calls, &event_ptr->errors);
 
 	if (count_fields != 5) return 0;
 
