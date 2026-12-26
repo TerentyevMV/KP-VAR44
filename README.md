@@ -47,6 +47,8 @@
 #define SIZE_BUFFER 100
 #define MIN_TIME_INTERVAL 30
 #define MIN_FULLNESS 70
+#define STR_SIZE 128
+
 typedef struct {
 
 	int h;
@@ -70,16 +72,16 @@ typedef struct {
 } Info;
 
 void init();
-Event createEvent();
+int readEvent(FILE* file, Event* event_ptr);
 int isValidEvent(Event event, Info info);
 int bufferIsFull(Info info);
-void updateInfo(Event event, Info *info);
+void updateInfo(Event event, Info* info);
 int reglamentIsCompleted(Info info);
-int deleteDuplicates(Event *buffer, Event *clean, int count_events, Info *info);
-int searchEvent(Event *event_list, Event *found_event, int node);
-void sortBuffer(Event *event_list, int size);
-int writeToArchive(Event *sort_buffer, int count_unique, Info *info);
-void reset(Event *buffer, Info *info);
+int deleteDuplicates(Event* buffer, Event* clean, int count_events, Info* info);
+int searchEvent(Event* event_list, Event* found_event, int node);
+void sortBuffer(Event* event_list, int size);
+int writeToArchive(Event* sort_buffer, int count_unique, Info* info);
+void reset(Event* buffer, Info* info, FILE* file);
 
 int main() {
 
@@ -93,19 +95,31 @@ int main() {
 void init() {
 
 	// ИНИЦИАЛИЗАЦИЯ БУФЕРА И СТРУКТУРЫ СО СЛУЖЕБНОЙ ИНФОРМАЦИЕЙ
-
 	Event buffer[SIZE_BUFFER];
 	Info info = { 0, 0, 0, 0, 0, 0, 0 };
-	
+
 	puts("Вариант 44");
 	puts("===========================================");
 	puts("======  ПРОГРАММА АРХИВАЦИИ ЗАПИСЕЙ  ======");
 	puts("===========================================\n");
 
+	// ОТКРЫТИЕ ФАЙЛА
+	FILE* input = fopen("input.txt", "r");
+
+	if (input == NULL) {
+		puts("Файл не найден, выполнение программы остановлено");
+		return 0;
+	}
+
 	while (1) {
 
-		// СОЗДАНИЕ ПУСТОГО СОБЫТИЯ
-		Event event = createEvent();
+		// СОЗДАНИЕ СОБЫТИЯ
+		Event event;
+
+		int is_success_read = readEvent(input, &event); // <-- МУТИРУЮЩАЯ ФУНКЦИЯ
+
+		if (!is_success_read) continue;
+
 		info.count_messages++;
 
 		// ПРОВЕРКА НА ВАЛИДНОСТЬ
@@ -116,7 +130,7 @@ void init() {
 
 			puts("Буфер переполнен, начните заполнение сначала\n");
 
-			reset(buffer, &info);
+			reset(buffer, &info, input);
 			continue;
 		}
 
@@ -124,15 +138,13 @@ void init() {
 		buffer[info.count_events] = event;
 		updateInfo(event, &info); // <-- МУТИРУЮЩАЯ ФУНКЦИЯ
 
-		puts("Запись успешно попала в буфер!\n");
-
 		// ПРОВЕРКА РЕГЛАМЕНТА
 		if (!reglamentIsCompleted(info)) continue;
 
 		// УДАЛЕНИЕ ДУБЛИКАТОВ
 		Event clean_buffer[SIZE_BUFFER];
 
-		info.count_unique = deleteDuplicates(buffer, clean_buffer, info.count_events, &info); // <-- ВОЗВРАЩАЕТ КОЛ-ВО УНИКАЛЬНЫХ СОБЫТИЙ
+		info.count_unique = deleteDuplicates(buffer, clean_buffer, info.count_events, &info);
 
 		// ПОИСК ПЕРВОГО СОБЫТИЯ
 		int node;
@@ -142,18 +154,18 @@ void init() {
 
 		Event found_event;
 
-		int is_event_found = searchEvent(clean_buffer, &found_event, node); // <-- ВОЗВРАЩАЕТ 1, ЕСЛИ ЭЛЕМЕНТ НАЙДЕН
+		int is_event_found = searchEvent(clean_buffer, &found_event, node);
 
 		if (!is_event_found) puts("События с данным узлом не существует\n");
 
-		printf("Первый элемент с заданным узлом: %02d:%02d %d %d %d\n\n", found_event.h, found_event.m, found_event.node, found_event.calls, found_event.errors);
+		else printf("Первый элемент с заданным узлом: %02d:%02d %d %d %d\n\n", found_event.h, found_event.m, found_event.node, found_event.calls, found_event.errors);
 
 		// СОРТИРОВКА СОБЫТИЙ
 		puts("Производится сортировка данных буфера...\n");
 
 		sortBuffer(clean_buffer, info.count_unique); // <-- МУТИРУЮЩАЯ ФУНКЦИЯ
 
-		Event *sort_buffer = clean_buffer;
+		Event* sort_buffer = clean_buffer;
 
 		// ПРОВЕРКА И ЗАПИСЬ В АРХИВ
 		int is_write_success = writeToArchive(sort_buffer, info.count_unique, &info);
@@ -164,40 +176,32 @@ void init() {
 		}
 
 		puts("Записи успешно попали в архив!\n");
-		
+
 		// ВЫВОД СЛУЖЕБНОЙ ИНФОРМАЦИИ
 		printf("Количество записанных в буфер событий: %d\n", info.count_events);
 		printf("Количество отброшенных дубликатов: %d\n", info.count_duplicates);
 		printf("Количество записанных в архив событий: %d\n\n", info.count_archived_events);
 
-		// ПЕРЕХОД К СЛЕДУЮЩЕМУ ЗАПОЛНЕНИЮ БУФЕРА
-		char char_value;
-
-		puts("Завершить заполнение - 0, продолжить заполнение - любая клавиша");
-		scanf(" %c", &char_value);
-
-		if (char_value == '0') break;
-
-		reset(buffer, &info); // <-- МУТИРУЮЩАЯ ФУНКЦИЯ
-
-		puts("Данные сбросились для нового заполнения буфера");
+		break;
 	};
+
+	// ЗАКРЫТИЕ ФАЙЛА
+	fclose(input);
 }
 
-Event createEvent() {
+int readEvent(FILE* file, Event* event_ptr) { // ВОЗВРАЩАЕТ СТАТУС ЧТЕНИЯ
 
-	Event event;
+	int count_fields = fscanf(file, " %d:%d %d %d %d", &event_ptr->h, &event_ptr->m, &event_ptr->node, &event_ptr->calls, &event_ptr->errors);
 
-	printf("Введите запись: ");
-	scanf(" %d:%d %d %d %d", &event.h, &event.m, &event.node, &event.calls, &event.errors);
+	if (count_fields != 5) return 0;
 
-	return event;
+	return 1;
 }
 
 int isValidEvent(Event event, Info info) {
 
 	short is_correct_time = (event.h >= 0 && event.h < 24) && (event.m >= 0 && event.m < 60);
-	
+
 	if (!is_correct_time) {
 
 		puts("Такого времени быть не может");
@@ -229,7 +233,7 @@ int bufferIsFull(Info info) {
 	return 0;
 }
 
-void updateInfo(Event event, Info *info) {
+void updateInfo(Event event, Info* info) {
 
 	if (info->count_events == 0) {
 
@@ -253,7 +257,7 @@ int reglamentIsCompleted(Info info) {
 	return is_success;
 }
 
-int deleteDuplicates(Event *buffer, Event *clean, int count_events, Info *info) {
+int deleteDuplicates(Event* buffer, Event* clean, int count_events, Info* info) { // ВОЗВРАЩАЕТ КОЛИЧЕСТВО УНИКАЛЬНЫХ СОБЫТИЙ
 
 	int clean_i = 0;
 	for (int i = 0; i < count_events; i++) {
@@ -283,7 +287,7 @@ int deleteDuplicates(Event *buffer, Event *clean, int count_events, Info *info) 
 	return clean_i;
 }
 
-int searchEvent(Event *event_list, Event *found_event, int node) {
+int searchEvent(Event* event_list, Event* found_event, int node) { // ВОЗВРАЩАЕТ КОЛИЧЕСТВО УНИКАЛЬНЫХ СОБЫТИЙ
 
 	for (int i = 0; i < SIZE_BUFFER; i++) {
 		if (event_list[i].node == node) {
@@ -294,7 +298,7 @@ int searchEvent(Event *event_list, Event *found_event, int node) {
 	return 0;
 }
 
-void sortBuffer(Event *event_list, int size) {
+void sortBuffer(Event* event_list, int size) {
 
 	for (int i = 0; i < size; i++) {
 
@@ -324,7 +328,7 @@ void sortBuffer(Event *event_list, int size) {
 	}
 }
 
-int writeToArchive(Event *sort_buffer, int count_unique, Info *info) {
+int writeToArchive(Event* sort_buffer, int count_unique, Info* info) { // ВОЗВРАЩАЕТ СТАТУС ЗАПИСИ
 
 	FILE* archive = fopen("archive.txt", "a");
 
@@ -343,9 +347,9 @@ int writeToArchive(Event *sort_buffer, int count_unique, Info *info) {
 	return 1;
 }
 
-void reset(Event *buffer, Info *info) {
+void reset(Event* buffer, Info* info, FILE* file) {
 
-	memset(buffer, 0, sizeof(Event)*SIZE_BUFFER);
+	memset(buffer, 0, sizeof(Event) * SIZE_BUFFER);
 	info->earliest_time = 0;
 	info->latest_time = 0;
 	info->count_events = 0;
@@ -362,18 +366,130 @@ void reset(Event *buffer, Info *info) {
 
 ### Входные данные (`input.txt`):
 ```text
+11:00 1 1 1
 11:11 3 1 1
-11:11 2 1 1
-11:11 1 1 1
-11:50 2 2 1
+11:11 3 1 1
+11:15 2 2 1
+11:20 3 5 1
+11:25 2 4 1
+11:30 1 6 1
+11:35 2 3 1
+11:40 4 1 2
+11:45 5 2 3
+11:50 1 1 1
+11:55 3 3 3
+12:00 2 2 2
+12:05 4 4 4
+12:10 1 2 3
+12:11 3 1 1
+12:15 5 5 5
+12:20 2 2 1
+12:25 3 5 1
+12:30 1 6 1
+12:35 2 3 1
+12:40 6 1 1
+12:45 4 1 2
+12:50 2 3 1
+12:55 5 2 3
+13:00 1 1 1
+13:05 3 3 3
+13:10 2 2 2
+13:15 4 4 4
+13:20 1 2 3
+13:25 3 1 1
+13:30 5 5 5
+13:35 2 2 1
+13:40 3 5 1
+13:45 1 6 1
+13:50 2 3 1
+13:55 6 1 1
+14:00 4 1 2
+14:05 5 2 3
+14:10 1 1 1
+14:15 3 3 3
+14:20 2 2 2
+14:25 4 4 4
+14:30 1 2 3
+14:35 3 1 1
+14:40 5 5 5
+14:45 2 2 1
+14:50 3 5 1
+14:55 1 6 1
+15:00 2 3 1
+15:05 6 1 1
+15:10 4 1 2
+15:15 5 2 3
+15:20 1 1 1
+15:25 3 3 3
+15:30 2 2 2
+15:35 4 4 4
+15:40 1 2 3
+15:45 3 1 1
+15:50 5 5 5
+15:55 2 2 1
+16:00 3 5 1
+16:05 1 6 1
+16:10 2 3 1
+16:15 6 1 1
+16:20 4 1 2
+16:25 5 2 3
+16:30 1 1 1
+16:35 3 3 3
+16:40 2 2 2
+16:45 4 4 4
+16:50 1 2 3
+16:55 3 1 1
+17:00 5 5 5
+17:05 2 2 1
+17:10 3 5 1
+17:15 1 6 1
+17:20 2 3 1
+17:25 6 1 1
+17:30 4 1 2
+17:35 5 2 3
+17:40 1 1 1
+17:45 3 3 3
+17:50 2 2 2
+17:55 4 4 4
+18:00 1 2 3
+18:05 3 1 1
+18:10 5 5 5
+18:15 2 2 1
+18:20 3 5 1
+18:25 1 6 1
+18:30 2 3 1
+18:35 6 1 1
+18:40 4 1 2
+18:45 5 2 3
+18:50 1 1 1
+18:55 3 3 3
+19:00 2 2 2
+19:05 4 4 4
+19:10 1 2 3
+19:15 3 1 1
+19:20 5 5 5
+19:25 2 2 1
+19:30 3 5 1
 ```
 
 ### Содержимое выходного архива (`archive.txt`):
 ```text
-11:11 1 1 1
-11:11 2 1 1
-11:50 2 2 1
+11:00 1 1 1
+11:30 1 6 1
+12:10 1 2 3
+11:15 2 2 1
+11:25 2 4 1
+11:35 2 3 1
+12:00 2 2 2
 11:11 3 1 1
+11:20 3 5 1
+11:55 3 3 3
+11:40 4 1 2
+12:05 4 4 4
+11:45 5 2 3
+12:15 5 5 5
+12:40 6 1 1
+
 ```
 
 ### Вывод в консоль:
@@ -383,18 +499,6 @@ void reset(Event *buffer, Info *info) {
 ======  ПРОГРАММА АРХИВАЦИИ ЗАПИСЕЙ  ======
 ===========================================
 
-Введите запись: 11:11 3 1 1
-Запись успешно попала в буфер!
-
-Введите запись: 11:11 2 1 1
-Запись успешно попала в буфер!
-
-Введите запись: 11:11 1 1 1
-Запись успешно попала в буфер!
-
-Введите запись: 11:50 2 2 1
-Запись успешно попала в буфер!
-
 Введите узел, первое событие с которым хотите найти: 3
 Первый элемент с заданным узлом: 11:11 3 1 1
 
@@ -402,13 +506,9 @@ void reset(Event *buffer, Info *info) {
 
 Записи успешно попали в архив!
 
-Количество записанных в буфер событий: 4
-Количество отброшенных дубликатов: 0
-Количество записанных в архив событий: 4
-
-Завершить заполнение - 0, продолжить заполнение - любая клавиша
-0
-
+Количество записанных в буфер событий: 70
+Количество отброшенных дубликатов: 55
+Количество записанных в архив событий: 15
 C:\Users\User\source\repos\KP\x64\Debug\course-project.exe (процесс 8844) завершил работу с кодом 0 (0x0).
 Нажмите любую клавишу, чтобы закрыть это окно:
 ```
